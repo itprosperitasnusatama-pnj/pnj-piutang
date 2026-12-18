@@ -1,0 +1,11 @@
+{
+  "host": "127.0.0.1",
+  "port": 8092,
+  "dataDir": "D:\\IT-PNJ\\pnj-piutang\\Data",
+  "fileKunci": "D:\\IT-PNJ\\pnj-piutang\\Kunci\\kunci.key",
+  "ipKantor": ["auto"],
+  "izinkanLanLangsung": true,
+  "trustCloudflare": true,
+  "batasCatatPerJam": 60,
+  "zonaWaktu": "Asia/Jakarta"
+}
