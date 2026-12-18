@@ -7,7 +7,7 @@
 <meta name="robots" content="noindex, nofollow">
 <title>PNJ Piutang — Aging Piutang per Sales</title>
 <link rel="icon" type="image/png" href="logo-mark.png">
-<link rel="stylesheet" href="style.css?v=1">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <header class="kepala">
@@ -70,6 +70,13 @@
           <li><span class="titik titik-kuning"></span><span id="leg-kuning">Kuning: lewat 21–30 hari</span></li>
           <li><span class="titik titik-abu"></span>Abu: belum jatuh tempo / aman</li>
         </ul>
+        <div id="atur-kelompok" class="atur-kelompok" hidden>
+          <label for="kelompok-awal" class="label-isian">Tampilan sales</label>
+          <select id="kelompok-awal" class="pilihan">
+            <option value="">Semua sales</option>
+          </select>
+          <p class="kecil redup">Kelompok khusus hanya menampilkan sales yang ada di daftarnya. Bisa diganti lagi setelah file dibuka.</p>
+        </div>
       </aside>
     </div>
 
@@ -92,16 +99,26 @@
         <p id="info-file" class="kecil redup"></p>
       </div>
       <button type="button" id="ganti-file" class="tombol tombol-garis">Ganti file</button>
+      <button type="button" id="cetak" class="tombol tombol-garis">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/></svg>
+        Print
+      </button>
       <button type="button" id="export" class="tombol tombol-utama">
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 20h14"/></svg>
         Export Excel
       </button>
     </div>
+    <div id="bar-kelompok" class="bar-kelompok" hidden>
+      <span class="bar-kelompok-label">Kelompok sales</span>
+      <div role="group" aria-label="Kelompok sales" class="pilih" id="pilih-kelompok"></div>
+    </div>
+    <p id="info-kelompok" class="pesan" role="status" aria-live="polite" hidden></p>
     <p id="status-catat" class="pesan" role="status" aria-live="polite" hidden></p>
     <p id="peringatan" class="pesan pesan-kuning" hidden></p>
 
     <h1 id="judul-ringkasan" class="judul-layar">Ringkasan per sales</h1>
     <p class="lead-kecil">Satu pelanggan dihitung sekali per sales, dimasukkan ke kategori faktur paling lamanya.</p>
+    <p id="cetak-info-ringkasan" class="cetak-saja cetak-info"></p>
 
     <div class="kpi">
       <div class="kartu kpi-item"><p class="kpi-label">Sales dengan pelanggan telat</p><p id="k-sales" class="kpi-angka"></p></div>
@@ -123,7 +140,7 @@
         </div>
       </div>
       <div class="gulir">
-        <table class="t">
+        <table class="t t-ringkasan">
           <thead>
             <tr>
               <th scope="col">Sales</th>
@@ -138,7 +155,7 @@
           <tbody id="isi-ringkasan"></tbody>
           <tfoot>
             <tr>
-              <th scope="row">Total semua sales</th>
+              <th scope="row" id="t-label">Total semua sales</th>
               <td class="kanan teks-merah" id="t-merah"></td>
               <td class="kanan teks-kuning" id="t-kuning"></td>
               <td class="kanan" id="t-telat"></td>
@@ -165,11 +182,18 @@
         <p class="label-atas">Detail sales</p>
         <h1 id="judul-detail" class="judul-layar"></h1>
       </div>
-      <button type="button" id="export-detail" class="tombol tombol-garis">
-        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 20h14"/></svg>
-        Export sales ini
-      </button>
+      <div class="aksi-detail">
+        <button type="button" id="cetak-detail" class="tombol tombol-garis">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/></svg>
+          Print sales ini
+        </button>
+        <button type="button" id="export-detail" class="tombol tombol-garis">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 20h14"/></svg>
+          Export sales ini
+        </button>
+      </div>
     </div>
+    <p id="cetak-info-detail" class="cetak-saja cetak-info"></p>
 
     <div class="kpi">
       <div class="kartu kpi-item kpi-merah"><p class="kpi-label" id="d-merah-label">Pelanggan lewat 30 hari</p><p id="d-merah" class="kpi-angka teks-merah"></p></div>
@@ -212,7 +236,8 @@
 
 <script src="vendor/xlsx.full.min.js?v=0.20.3"></script>
 <script src="vendor/exceljs.min.js?v=4.4.0"></script>
-<script src="parser.js?v=1"></script>
-<script src="app.js?v=1"></script>
+<script src="parser.js?v=2"></script>
+<script src="kelompok.js?v=1"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>

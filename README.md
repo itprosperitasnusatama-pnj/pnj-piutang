@@ -24,6 +24,7 @@ Contoh: pelanggan dengan faktur 42 hari dan 25 hari hanya dihitung di kolom mera
 web/                 halaman (HTML/CSS/JS), tanpa CDN luar
   parser.js          logika baca laporan + hitung (dipakai juga oleh tes)
   app.js             tampilan, export Excel (ExcelJS)
+  kelompok.js        daftar kelompok sales untuk tampilan khusus (mis. KHUSUS RIZKI)
   vendor/            SheetJS 0.20.3 (cdn.sheetjs.com, bukan npm 0.18.5 yang rentan), ExcelJS 4.4.0
   fonts/             Montserrat + Inter (OFL), di-host sendiri
 server/
@@ -33,7 +34,7 @@ server/
   pasang-server.ps1  pasang sebagai tugas otomatis Windows (jalan saat server menyala)
   config.contoh.json contoh konfigurasi
 tes/
-  uji-parser.js      19 uji parser (data contoh palsu)
+  uji-parser.js      23 uji parser + kelompok (data contoh palsu)
   uji-server.js      12 uji server: IP, CSRF, validasi, enkripsi, riwayat
 ```
 
@@ -115,6 +116,23 @@ Belum ada login, jadi "siapa" tercatat sebagai IP dan perangkat, bukan nama oran
 | Database dicuri | isi tiap baris AES-256-GCM, kunci di folder terpisah ber-ACL |
 | Catatan diubah/dihapus | GCM + AAD (id, waktu) mendeteksi perubahan; `--verifikasi` melaporkan nomor yang hilang |
 | Clickjacking, sniffing | `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `nosniff`, HSTS, `Referrer-Policy: no-referrer` |
+
+## Kelompok sales (KHUSUS RIZKI)
+
+Tombol **Kelompok sales** di layar ringkasan (dan pilihan **Tampilan sales** di layar upload) menyaring
+ringkasan, detail, dan Export Excel ke sales tertentu saja. Link langsung:
+`https://piutang.prosperitasnusatama.com/#khusus-rizki`.
+
+Daftarnya ada di `web/kelompok.js`. Nama dicocokkan utuh tanpa nomor HP, jadi `WIDA` tidak ikut menarik
+`MAKUKU-WIDA`. Ejaan berbeda di laporan ditulis di `cocok` (Riska = `ARISKA`, Zulkifli = `JULKIFLI`).
+Nama yang belum ada di file tetap boleh ada di daftar; otomatis ikut begitu muncul di laporan. Log yang dicatat
+ke server tetap ringkasan semua sales. Setelah mengubah `kelompok.js`, restart tugas server (lihat Update).
+
+## Print
+
+Tombol **Print** di ringkasan dan **Print sales ini** di detail mencetak apa yang sedang tampil (kelompok,
+filter telat, pencarian) dalam format A4 dengan logo, tanggal cetak, dan warna merah/kuning. Untuk PDF,
+pilih **Save as PDF** di jendela print.
 
 ## Tes
 

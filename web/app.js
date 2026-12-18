@@ -3,6 +3,9 @@
   'use strict';
 
   const P = window.PiutangParser;
+  const KELOMPOK = Array.isArray(window.PiutangKelompok)
+    ? window.PiutangKelompok.filter((k) => k && /^[a-z0-9-]{1,40}$/.test(k.id) && k.judul && Array.isArray(k.sales))
+    : [];
   const MAKS_BYTE = 15 * 1024 * 1024;
   const $ = (id) => document.getElementById(id);
   const rp = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
@@ -11,7 +14,10 @@
 
   const keadaan = {
     hasil: null,        // { info, faktur, peringatan }
-    ringkasan: null,    // hasil P.ringkas
+    ringkasan: null,    // hasil P.ringkas, semua sales (ini yang dicatat ke server)
+    tampil: null,       // ringkasan yang tampil di layar (sudah disaring kelompok bila dipilih)
+    kelompok: null,     // id kelompok aktif, null = semua sales
+    infoKelompok: null, // hasil P.saringKelompok
     file: null,         // { nama, ukuran, sha256 }
     salesDipilih: null,
     hanyaTelat: true,
@@ -81,6 +87,7 @@
     perbaruiLabel(b);
     if (keadaan.hasil) {
       keadaan.ringkasan = P.ringkas(keadaan.hasil.faktur, b);
+      hitungTampil();
       renderRingkasan();
       if (!$('layar-detail').hidden && keadaan.salesDipilih !== null) renderDetail();
     }
@@ -127,6 +134,7 @@
       if (!hasil) throw galat || new Error('Sheet laporan tidak ditemukan.');
       keadaan.hasil = hasil;
       keadaan.ringkasan = P.ringkas(hasil.faktur, batas);
+      hitungTampil();
       keadaan.file = { nama: file.name.slice(0, 200), ukuran: file.size, sha256: await sha256Hex(buf) };
       keadaan.hanyaTelat = true;
       setPil('f-telat', 'f-semua', true);
@@ -185,6 +193,62 @@
     }
   }
 
+  // ---------- kelompok sales (tampilan khusus, mis. KHUSUS RIZKI) ----------
+  const kelompokAktif = () => KELOMPOK.find((k) => k.id === keadaan.kelompok) || null;
+
+  function hitungTampil() {
+    const k = kelompokAktif();
+    if (!k || !keadaan.hasil) {
+      keadaan.infoKelompok = null;
+      keadaan.tampil = keadaan.ringkasan;
+      return;
+    }
+    const s = P.saringKelompok(keadaan.hasil.faktur, k);
+    keadaan.infoKelompok = s;
+    keadaan.tampil = P.ringkas(s.faktur, keadaan.ringkasan.batas);
+  }
+
+  function setKelompok(id) {
+    keadaan.kelompok = KELOMPOK.some((k) => k.id === id) ? id : null;
+    $('kelompok-awal').value = keadaan.kelompok || '';
+    $('kelompok-awal').classList.toggle('khusus', !!keadaan.kelompok);
+    for (const b of $('pilih-kelompok').children) b.setAttribute('aria-pressed', String((b.dataset.id || null) === keadaan.kelompok));
+    const url = location.pathname + location.search + (keadaan.kelompok ? '#' + keadaan.kelompok : '');
+    try { history.replaceState(null, '', url); } catch (e) { /* abaikan */ }
+    if (!keadaan.hasil) return;
+    hitungTampil();
+    renderRingkasan();
+    if (!$('layar-detail').hidden) {
+      if (keadaan.tampil.baris.some((x) => x.sales === keadaan.salesDipilih)) renderDetail();
+      else tampilkan('layar-ringkasan');
+    }
+  }
+
+  (function siapkanKelompok() {
+    if (!KELOMPOK.length) return;
+    const pil = (id, teks) => {
+      const b = id
+        // kelompok khusus diberi penanda merah + tanda seru supaya langsung terlihat
+        ? el('button', { kelas: 'pil pil-khusus', attr: { type: 'button', 'aria-pressed': 'false' } },
+          el('span', { kelas: 'tanda-seru', teks: '!', attr: { 'aria-hidden': 'true' } }), el('span', { teks }))
+        : el('button', { kelas: 'pil', teks, attr: { type: 'button', 'aria-pressed': 'false' } });
+      if (id) b.dataset.id = id;
+      b.addEventListener('click', () => setKelompok(id));
+      return b;
+    };
+    $('pilih-kelompok').appendChild(pil(null, 'Semua sales'));
+    for (const k of KELOMPOK) {
+      $('pilih-kelompok').appendChild(pil(k.id, k.judul));
+      $('kelompok-awal').appendChild(el('option', { teks: `! ${k.judul}`, attr: { value: k.id } }));
+    }
+    $('kelompok-awal').addEventListener('change', (e) => setKelompok(e.target.value || null));
+    $('atur-kelompok').hidden = false;
+    $('bar-kelompok').hidden = false;
+    let awal = null;
+    try { awal = decodeURIComponent(location.hash.slice(1)) || null; } catch (e) { awal = null; }
+    setKelompok(awal);
+  }());
+
   // ---------- ringkasan ----------
   function setPil(idYa, idTidak, ya) {
     $(idYa).setAttribute('aria-pressed', String(ya));
@@ -195,7 +259,19 @@
   }
 
   function renderRingkasan() {
-    const { hasil, ringkasan: r, file } = keadaan;
+    const { hasil, tampil: r, file } = keadaan;
+    const k = kelompokAktif();
+    if (k) {
+      $('judul-ringkasan').replaceChildren(document.createTextNode('Ringkasan '),
+        el('span', { kelas: 'teks-khusus' }, el('span', { kelas: 'tanda-seru tanda-besar', teks: '!', attr: { 'aria-hidden': 'true' } }), el('span', { teks: k.judul })));
+    } else $('judul-ringkasan').textContent = 'Ringkasan per sales';
+    $('t-label').textContent = k ? `Total ${k.judul}` : 'Total semua sales';
+    $('kembali').textContent = k ? `Ringkasan ${k.judul}` : 'Ringkasan per sales';
+    if (k) {
+      const s = keadaan.infoKelompok;
+      const t = `${k.judul}: menampilkan ${s.salesFile.length} sales (${s.faktur.length.toLocaleString('id-ID')} faktur).`;
+      pesan($('info-kelompok'), `! ${t}`, 'khusus');
+    } else pesan($('info-kelompok'), '');
     $('nama-file').textContent = file.nama;
     const bagian = [];
     if (hasil.info.periode) bagian.push(hasil.info.periode);
@@ -255,7 +331,7 @@
   const NAMA_STATUS = { merah: 'Lewat batas merah', kuning: 'Lewat batas kuning', aman: 'Aman', belum: 'Belum jatuh tempo' };
 
   function renderDetail() {
-    const b = keadaan.ringkasan.baris.find((x) => x.sales === keadaan.salesDipilih);
+    const b = keadaan.tampil.baris.find((x) => x.sales === keadaan.salesDipilih);
     if (!b) { tampilkan('layar-ringkasan'); return; }
     $('remah-sales').textContent = b.sales;
     $('judul-detail').textContent = b.sales;
@@ -263,7 +339,7 @@
     $('d-kuning').textContent = b.plgKuning;
     $('d-sisa-telat').textContent = `Rp ${fmtRp(b.sisaTelat)}`;
     $('d-sisa-total').textContent = `Rp ${fmtRp(b.sisaTotal)}`;
-    const l = labelBatas(keadaan.ringkasan.batas);
+    const l = labelBatas(keadaan.tampil.batas);
     const tb = $('isi-detail');
     tb.replaceChildren();
     let tampil = 0;
@@ -287,6 +363,28 @@
   $('kembali').addEventListener('click', () => tampilkan('layar-ringkasan'));
   $('d-telat').addEventListener('click', () => { keadaan.detailHanyaTelat = true; setPil('d-telat', 'd-semua', true); renderDetail(); });
   $('d-semua').addEventListener('click', () => { keadaan.detailHanyaTelat = false; setPil('d-telat', 'd-semua', false); renderDetail(); });
+
+  // ---------- print (ringkasan / detail sales yang sedang tampil) ----------
+  const fmtCetak = new Intl.DateTimeFormat('id-ID', { day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' });
+  function isiInfoCetak() {
+    if (!keadaan.hasil) return;
+    const k = kelompokAktif();
+    const l = labelBatas(keadaan.tampil.batas);
+    const dasar = [`Dicetak ${fmtCetak.format(new Date())} WIB`, keadaan.file.nama];
+    if (keadaan.hasil.info.periode) dasar.push(keadaan.hasil.info.periode);
+    const kata = $('cari').value.trim();
+    $('cetak-info-ringkasan').textContent = [...dasar,
+      k ? `Kelompok: ${k.judul}` : 'Semua sales',
+      keadaan.hanyaTelat ? 'hanya sales dengan pelanggan telat' : 'termasuk sales tanpa pelanggan telat',
+      kata ? `pencarian "${kata}"` : '',
+      `Merah: ${l.merah}, Kuning: ${l.kuning}`].filter(Boolean).join(' · ');
+    $('cetak-info-detail').textContent = [...dasar,
+      keadaan.detailHanyaTelat ? 'Hanya faktur telat' : 'Semua faktur',
+      `Merah: ${l.merah}, Kuning: ${l.kuning}`].join(' · ');
+  }
+  window.addEventListener('beforeprint', isiInfoCetak);   // juga saat Ctrl+P / Cmd+P
+  $('cetak').addEventListener('click', () => { isiInfoCetak(); window.print(); });
+  $('cetak-detail').addEventListener('click', () => { isiInfoCetak(); window.print(); });
 
   // ---------- export Excel ----------
   const BIRU = 'FF10638F';
@@ -327,7 +425,8 @@
     const tombol = hanyaSales ? $('export-detail') : $('export');
     tombol.disabled = true;
     try {
-      const { ringkasan: r, hasil, file } = keadaan;
+      const { tampil: r, hasil, file } = keadaan;
+      const k = kelompokAktif();
       const l = labelBatas(r.batas);
       const wb = new ExcelJS.Workbook();
       wb.creator = 'PNJ Piutang';
@@ -336,13 +435,19 @@
 
       const ws = wb.addWorksheet('Ringkasan', { views: [{ state: 'frozen', ySplit: 5 }] });
       ws.mergeCells('A1:H1');
-      ws.getCell('A1').value = 'Aging Piutang per Sales — PT Prosperitas Nusatama Jaya';
+      ws.getCell('A1').value = `Aging Piutang ${k ? k.judul : 'per Sales'} — PT Prosperitas Nusatama Jaya`;
       ws.getCell('A1').font = { bold: true, size: 14, color: { argb: BIRU } };
       ws.mergeCells('A2:H2');
       ws.getCell('A2').value = S(`${hasil.info.periode || ''}  ·  File: ${file.nama}`);
       ws.mergeCells('A3:H3');
       ws.getCell('A3').value = `Merah = ${l.merah}, Kuning = ${l.kuning}. Satu pelanggan dihitung sekali per sales, di kategori faktur paling lamanya.`;
       ws.getCell('A3').font = { italic: true, color: { argb: 'FF475467' } };
+      if (k) {
+        const s = keadaan.infoKelompok;
+        ws.mergeCells('A4:H4');
+        ws.getCell('A4').value = S(`Kelompok ${k.judul}: ${s.ditemukan.join(', ') || '-'}.`);
+        ws.getCell('A4').font = { color: { argb: BIRU } };
+      }
       const judul = ws.getRow(5);
       judul.values = ['Sales', l.kolMerah, l.kolKuning, 'Total plg telat', 'Jumlah pelanggan', 'Faktur telat', 'SISA telat (Rp)', 'SISA total (Rp)'];
       gayaJudul(judul);
@@ -356,7 +461,7 @@
       }
       if (!hanyaSales) {
         const t = r.total;
-        const row = ws.addRow(['Total semua sales', t.plgMerah, t.plgKuning, t.plgTelat, '', t.fakturTelat, t.sisaTelat, t.sisaTotal]);
+        const row = ws.addRow([k ? `Total ${k.judul}` : 'Total semua sales', t.plgMerah, t.plgKuning, t.plgTelat, '', t.fakturTelat, t.sisaTelat, t.sisaTotal]);
         row.font = { bold: true };
         row.getCell(7).numFmt = '#,##0';
         row.getCell(8).numFmt = '#,##0';
@@ -369,7 +474,8 @@
       const tgl = new Date().toISOString().slice(0, 10);
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = hanyaSales ? `Aging-Piutang-${aman(hanyaSales)}-${tgl}.xlsx` : `Aging-Piutang-per-Sales-${tgl}.xlsx`;
+      a.download = hanyaSales ? `Aging-Piutang-${aman(hanyaSales)}-${tgl}.xlsx`
+        : k ? `Aging-Piutang-${aman(k.judul).replace(/\s+/g, '-')}-${tgl}.xlsx` : `Aging-Piutang-per-Sales-${tgl}.xlsx`;
       document.body.appendChild(a);
       a.click();
       a.remove();

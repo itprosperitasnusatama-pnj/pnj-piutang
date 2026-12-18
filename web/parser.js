@@ -207,11 +207,44 @@
 
   const bulat = (n) => Math.round(n * 100) / 100;
 
+  /** Nama sales tanpa nomor HP, huruf besar: "LIDIA - 0812-6657-2880" -> "LIDIA". */
+  function namaSales(s) {
+    return teks(s).replace(/[\s-]*\+?\d[\d\s-]{7,}\d$/, '').replace(/[\s-]+$/, '').toUpperCase();
+  }
+
+  /**
+   * Saring faktur menurut kelompok sales (lihat kelompok.js).
+   * Hasil: faktur yang cocok, sales file yang ikut, dan nama kelompok yang tidak ada di file.
+   * Pencocokan nama utuh (bukan sebagian), jadi "WIDA" tidak ikut menarik "MAKUKU-WIDA".
+   */
+  function saringKelompok(faktur, kelompok) {
+    if (!kelompok || !Array.isArray(kelompok.sales)) throw new Error('Kelompok sales tidak valid.');
+    const peta = new Map();   // ejaan -> nama tampil
+    for (const s of kelompok.sales) {
+      for (const c of s.cocok || []) peta.set(namaSales(c), s.nama);
+    }
+    const ketemu = new Map(); // nama tampil -> Set nama sales di file
+    const hasil = [];
+    for (const f of faktur) {
+      const nama = peta.get(namaSales(f.sales));
+      if (!nama) continue;
+      hasil.push(f);
+      if (!ketemu.has(nama)) ketemu.set(nama, new Set());
+      ketemu.get(nama).add(f.sales);
+    }
+    return {
+      faktur: hasil,
+      salesFile: [...new Set(hasil.map((f) => f.sales))],
+      ditemukan: kelompok.sales.filter((s) => ketemu.has(s.nama)).map((s) => s.nama),
+      tidakAda: kelompok.sales.filter((s) => !ketemu.has(s.nama)).map((s) => s.nama)
+    };
+  }
+
   // Teks yang diawali karakter rumus diberi tanda kutip supaya Excel tidak menjalankannya.
   function amanExcel(v) {
     if (typeof v !== 'string') return v;
     return /^[=+\-@\t\r|]/.test(v) ? `'${v}` : v;
   }
 
-  return { bacaBaris, ringkas, status, cekBatas, amanExcel, angka, tanggal, TANPA_SALES };
+  return { bacaBaris, ringkas, status, cekBatas, amanExcel, angka, tanggal, namaSales, saringKelompok, TANPA_SALES };
 }));

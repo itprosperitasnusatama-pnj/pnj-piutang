@@ -104,4 +104,50 @@ uji('angka format Indonesia', () => {
   assert.equal(P.tanggal('7/3/2026'), '2026-03-07');
 });
 
+const K = require(path.join(__dirname, '..', 'web', 'kelompok.js'));
+
+uji('namaSales membuang nomor HP dan menyamakan huruf', () => {
+  assert.equal(P.namaSales('LIDIA - 0812-6657-2880'), 'LIDIA');
+  assert.equal(P.namaSales('AINI 082278805247'), 'AINI');
+  assert.equal(P.namaSales('JOSUA 0822 2937 6654'), 'JOSUA');
+  assert.equal(P.namaSales('MAKUKU-WIDA - 0852 3837 7266'), 'MAKUKU-WIDA');
+  assert.equal(P.namaSales('Office'), 'OFFICE');
+  assert.equal(P.namaSales('SALES B 0812'), 'SALES B 0812');   // 4 digit bukan nomor HP
+});
+
+uji('kelompok.js valid: id unik, setiap nama punya ejaan', () => {
+  assert.ok(Array.isArray(K) && K.length >= 1);
+  assert.equal(new Set(K.map((k) => k.id)).size, K.length);
+  for (const k of K) {
+    assert.match(k.id, /^[a-z0-9-]{1,40}$/);
+    for (const s of k.sales) assert.ok(s.nama && Array.isArray(s.cocok) && s.cocok.length);
+  }
+  const rizki = K.find((k) => k.id === 'khusus-rizki');
+  assert.equal(rizki.judul, 'KHUSUS RIZKI');
+  assert.equal(rizki.sales.length, 13);
+});
+
+uji('saringKelompok: KHUSUS RIZKI hanya ambil sales di daftar (nama utuh, ejaan lain ikut)', () => {
+  const f = (sales, hari, sisa) => ({ sales, pelanggan: 'P-' + sales, hari, sisa, nomor: '1', jenis: 'CR', tanggal: '' });
+  const faktur = [
+    f('RIZKI 082288304856', 40, 100), f('OFFICE', 25, 200), f('ARISKA - 082268965091', 31, 300),
+    f('JULKIFLI - 081270142009', 22, 400), f('WIDA - 0852 3837 7266', 50, 500),
+    f('MAKUKU-WIDA - 0852 3837 7266', 50, 600), f('AMIR - 0812 6153 2124', 50, 700), f('RISMA 085606402461', 50, 800)
+  ];
+  const s = P.saringKelompok(faktur, K.find((k) => k.id === 'khusus-rizki'));
+  assert.deepEqual(s.salesFile, ['RIZKI 082288304856', 'OFFICE', 'ARISKA - 082268965091', 'JULKIFLI - 081270142009', 'WIDA - 0852 3837 7266']);
+  assert.deepEqual(s.ditemukan, ['Rizki', 'Office', 'Riska', 'Zulkifli', 'Wida']);
+  assert.ok(s.tidakAda.includes('Indri') && s.tidakAda.includes('Bayu') && s.tidakAda.includes('Neni'));
+  const r = P.ringkas(s.faktur, BATAS);
+  assert.equal(r.baris.length, 5);
+  assert.equal(r.total.sisaTotal, 1500);
+  assert.equal(r.total.plgMerah, 3);
+  assert.equal(r.total.plgKuning, 2);
+});
+
+uji('saringKelompok menolak kelompok rusak', () => {
+  assert.throws(() => P.saringKelompok([], null), /tidak valid/);
+  assert.throws(() => P.saringKelompok([], { judul: 'X' }), /tidak valid/);
+});
+
 console.log(`\n${lulus} uji lulus${process.exitCode ? ', ADA YANG GAGAL' : ''}.`);
