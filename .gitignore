@@ -1,0 +1,16 @@
+# konfigurasi & data server (jangan pernah di-commit)
+server/config.json
+server/data/
+Data/
+*.db
+*.db-wal
+*.db-shm
+*.key
+*.log
+# file laporan asli dari sistem
+*.xls
+*.xlsx
+*.csv
+node_modules/
+.DS_Store
+Thumbs.db
